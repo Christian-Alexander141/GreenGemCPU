@@ -1,0 +1,19 @@
+# GHDL build artifacts
+e~*.o
+work-obj*.cf
+*.o
+
+# GHDL elaborated executables (repo root and sim/)
+/mips_cpu
+/soc
+/top_arty_s7
+/top_gatemate_a1
+/sim/tb_alu
+/sim/tb_cp0
+/sim/tb_cpu
+/sim/tb_dbg
+/sim/tb_dmem
+/sim/tb_soc
+/sim/tb_soc_dbg
+/sim/tb_uart
+/sim/tb_uart2

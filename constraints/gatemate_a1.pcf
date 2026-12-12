@@ -1,0 +1,32 @@
+# GreenGemCPU - Pin-Constraints GateMate A1 (Cologne Chip GateMate1, PCF-Format)
+# ACHTUNG: Pinlagen des GateMate-A1-Evalboards gegen dessen Schaltplan/Master-PCF
+# abgleichen und hier eintragen. Die Namen folgen dem Board-Top top_gatemate_a1.vhd.
+
+# 100 MHz Oszillator
+# set_io clk <PIN>
+
+# Reset (aktiv low)
+# set_io rst_n <PIN>
+
+# Diagnose-LEDs
+# set_io leds[0] <PIN>
+# ...
+# set_io leds[7] <PIN>
+
+# USB-UART
+# set_io uart_txd <PIN>
+# set_io uart_rxd <PIN>
+
+# PWM-Ausgang (Spindel/Vorschub)
+# set_io pwm <PIN>
+
+# GPIO-Bus (Schrittmotoren, Endschalter, Drehgeber)
+# set_io gpio[0] <PIN>
+# ...
+# set_io gpio[31] <PIN>
+# set_io gpio_in[0] <PIN>
+# ...
+# set_io gpio_in[31] <PIN>
+
+# Taktdomain 100 MHz
+# create_clock -period 10.0 [get_ports clk]
