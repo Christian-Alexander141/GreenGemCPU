@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GreenGemCPU — Dokumentation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>GreenGemCPU</h1>
+  <p class="subtitle">32-Bit MIPS-artiger Prozessor in VHDL — Dokumentation</p>
+  <nav>
+    <a href="index.html">Index</a>
+    <a href="01_dokumentation.html" class="active">Dokumentation</a>
+    <a href="02_datenblatt.html">Datenblatt</a>
+    <a href="03_technische_beschreibung.html">Technische Beschreibung</a>
+    <a href="04_formale_spezifikation.html">Formale Spezifikation</a>
+  </nav>
+</header>
+<main>
+
+<h2>1. Was ist der GreenGemCPU?</h2>
+<p>Der GreenGemCPU ist ein 32-Bit-Prozessor in VHDL, der nach dem Vorbild der klassischen MIPS-I-Architektur gebaut ist — mit einer wichtigen Vereinfachung: <strong>Es gibt keinen Branch-Delay-Slot.</strong> Verzweigungen und Sprünge wirken sofort auf die nächste Instruktion. Das vereinfacht Pipeline und Interrupt-Logik erheblich, muss aber vom eigenen Assembler/Compiler berücksichtigt werden.</p>
+<p>Der Prozessor ist als <strong>Softcore für FPGAs</strong> konzipiert und bildet zusammen mit Speicher und Peripherie einen vollständigen <strong>SoC</strong> (System-on-Chip). Entwickelt wurde er als Steuerkern für eine Schleifanlage (Ziel-FPGA: GateMate A1); als Entwicklungsboard dient ein Digilent Arty S7-50.</p>
+
+<h3>1.1 Highlights</h3>
+<ul>
+  <li>5-Stufen-Pipeline (IF/ID/EX/MEM/WB), taktsynchron</li>
+  <li>Harvard-Architektur: getrennter Instruktions- und Datenbus</li>
+  <li>Vollständiges Forwarding + Load-Use-Stall (1 Takt)</li>
+  <li>Interrupt-System mit minimaler CP0-Einheit (Status/Cause/EPC)</li>
+  <li>MMIO-Peripherie: UART (8N1), 32-Bit-GPIO, Timer/PWM mit IRQ</li>
+  <li>Mini-Assembler in Python (keine externen Tools nötig außer GHDL)</li>
+</ul>
+
+<h2>2. Architektur im Überblick</h2>
+<pre>┌──────────────────────────────────────────────────────────────┐
+│  SOC                                                         │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │  mips_cpu                                            │    │
+│  │  ┌───┐ ┌───┐ ┌───┐ ┌────┐ ┌───┐                   │    │
+│  │  │IF │→│ID │→│EX │→│MEM │→│WB │                   │    │
+│  │  └──┬┘ └─┬─┘ └─┬─┘ └────┘ └───┘                   │    │
+│  │     │    │     ├─ CP0 (Status/Cause/EPC)          │    │
+│  │     │    │     ├─ ALU, Branch, Forwarding          │    │
+│  │     │    │     └─ Hazard-Unit (Stall)             │    │
+│  │  imem│    └────┴──── dmem ─────────────────────┐  │    │
+│  └─────┼──────────────────────────────────────────┼──┘    │
+│        │                                          │       │
+│  ┌─────┴─────┐    ┌─────────────────────────────┘       │
+│  │instr_mem  │    │  Datenbus: RAM + MMIO               │
+│  │(BRAM 32KiB)│    │  UART / GPIO / Timer / IRQ-Status   │
+│  └───────────┘    └─────────────────────────────────────┘</pre>
+
+<table>
+  <tr><th>Stufe</th><th>Aufgabe</th></tr>
+  <tr><td><strong>IF</strong> (Instruction Fetch)</td><td>PC berechnen, Instruktionsadresse an BRAM legen</td></tr>
+  <tr><td><strong>ID</strong> (Decode)</td><td>Opcode dekodieren, Register lesen, Immediate erweitern, j/jal/eret auflösen</td></tr>
+  <tr><td><strong>EX</strong> (Execute)</td><td>ALU-Operation, Branch-Vergleich, jr/jalr, mtc0/mfc0, Interrupt-Annahme</td></tr>
+  <tr><td><strong>MEM</strong> (Memory)</td><td>Load/Store auf Datenbus, Byte-Enable, Ausrichtung</td></tr>
+  <tr><td><strong>WB</strong> (Write Back)</td><td>Ergebnis in Registerdatei zurückschreiben</td></tr>
+</table>
+<p>Branches werden in <strong>EX</strong> entschieden, j/jal/eret in <strong>ID</strong> — jeweils mit entsprechendem Flush der jüngeren Pipeline-Stufen.</p>
+
+<h2>3. Befehlssatz</h2>
+<p>Der GreenGemCPU implementiert ein MIPS-I-ähnliches Subset. Alle Instruktionen sind 32 Bit breit. Die vollständigen Encodings und die formale Semantik sind in der <a href="04_formale_spezifikation.html">formalen Spezifikation</a> beschrieben.</p>
+<table>
+  <tr><th>Kategorie</th><th>Befehle</th></tr>
+  <tr><td>Arithmetik/Logik (R)</td><td><code>add addu sub subu and or xor nor slt sltu</code></td></tr>
+  <tr><td>Immediate (I)</td><td><code>addi addiu slti sltiu andi ori xori lui</code></td></tr>
+  <tr><td>Shifts</td><td><code>sll srl sra sllv srlv srav</code></td></tr>
+  <tr><td>Multiply/Divide</td><td><code>mult multu div divu mfhi mflo mthi mtlo</code></td></tr>
+  <tr><td>Branches</td><td><code>beq bne blez bgtz bltz bgez</code></td></tr>
+  <tr><td>Jumps</td><td><code>j jal jr jalr</code></td></tr>
+  <tr><td>Load/Store</td><td><code>lw lh lhu lb lbu sw sh sb</code></td></tr>
+  <tr><td>Coprozessor 0</td><td><code>mfc0 mtc0 eret</code></td></tr>
+  <tr><td>Pseudo (Assembler)</td><td><code>li la move nop b</code></td></tr>
+</table>
+<blockquote><strong>Wichtig:</strong> Kein Delay-Slot. Die Instruktion nach einem Branch wird bei genommenem Branch <strong>nicht</strong> ausgeführt.</blockquote>
+
+<h2>4. Programmieren mit dem Mini-Assembler</h2>
+<h3>4.1 Aufruf</h3>
+<pre>python3 sw/asm.py &lt;input.s&gt; [-o prefix]</pre>
+<p>Ausgabe: <code>&lt;prefix&gt;.mem</code> (Instruktionen), <code>&lt;prefix&gt;_data.mem</code> (Daten), <code>&lt;prefix&gt;.lst</code> (Listing).</p>
+
+<h3>4.2 Syntax</h3>
+<pre>.text               # Instruktionssektion (Adresse ab 0)
+    j   main        # Sprung
+
+.org 0x80           # Interrupt-Vektor
+irq_handler:
+    mfc0 $k0, $14    # EPC lesen
+    eret            # zurück zum unterbrochenen Programm
+
+main:
+    li   $t0, 0x10000020   # Pseudo: lui+ori bei großen Konstanten
+    li   $t1, 1000
+    sw   $t1, 4($t0)      # Timer-PERIOD = 1000
+    li   $t0, 1
+    mtc0 $t0, $12         # Status.IE = 1 (Interrupts freigeben)
+
+loop:
+    b    loop             # Endlosschleife
+
+.data               # Datensektion
+msg:  .asciiz "Hallo\r\n"
+val:  .word 0x12345678</pre>
+<ul>
+  <li>Kommentare: <code>#</code> bis Zeilenende</li>
+  <li>Register: <code>$0</code>–<code>$31</code> oder Namen (<code>$t0</code>, <code>$s0</code>, <code>$a0</code>, <code>$sp</code>, <code>$ra</code>, <code>$k0</code>, ...)</li>
+  <li>Speicheroperanden: <code>offset($reg)</code>, <code>($reg)</code>, <code>label</code></li>
+  <li>Direktiven: <code>.text</code>, <code>.data</code>, <code>.org</code>, <code>.word</code>, <code>.asciiz</code></li>
+  <li>Pseudo-Befehle: <code>li</code> (1–2 Worte), <code>la</code>, <code>move</code>, <code>nop</code>, <code>b</code></li>
+</ul>
+
+<h3>4.3 Beispiel: komplettes Demo-Programm</h3>
+<p>Siehe <code>sw/demo.s</code> — UART-Echo mit Timer-Interrupt und LED-Toggle.</p>
+
+<h2>5. Interrupt-Programmierung</h2>
+<h3>5.1 CP0-Register</h3>
+<table>
+  <tr><th>Register</th><th>Index</th><th>Bits</th><th>Bedeutung</th></tr>
+  <tr><td>Status</td><td>12</td><td>[0]=IE, [1]=EXL</td><td>Interrupt Enable / Exception Level</td></tr>
+  <tr><td>Cause</td><td>13</td><td>[8]=IP0</td><td>Interrupt Pending</td></tr>
+  <tr><td>EPC</td><td>14</td><td>[31:0]</td><td>Rücksprungadresse</td></tr>
+</table>
+
+<h3>5.2 Ablauf</h3>
+<ol>
+  <li><strong>Freigeben</strong>: <code>li $t0, 1; mtc0 $t0, $12</code> (Status.IE = 1)</li>
+  <li><strong>IRQ passiert</strong> (z.B. Timer): CPU sichert PC in EPC, setzt EXL=1 und IP0=1, springt nach <code>0x00000080</code></li>
+  <li><strong>Handler</strong> bei <code>0x80</code> ausführen (mit <code>.org 0x80</code> im Assembler)</li>
+  <li><strong>Quittieren</strong>: Timer-IRQ durch Schreiben auf <code>0x1000002C</code> (COUNT), IP0 optional per <code>mtc0 $zero, $13</code> löschen</li>
+  <li><strong>Rückkehr</strong>: <code>eret</code> → PC = EPC, EXL = 0</li>
+</ol>
+
+<h3>5.3 Handler-Skelett</h3>
+<pre>.org 0x80
+irq_handler:
+    mfc0  $k0, $14          # EPC sichern (optional)
+    sw    $k0, epc_save
+    # ... IRQ-Quelle quittieren ...
+    li    $k1, 0x1000002C   # Timer-COUNT: IRQ quittieren
+    sw    $zero, 0($k1)
+    eret</pre>
+
+<h3>5.4 Wichtige Regeln</h3>
+<ul>
+  <li>Im Handler sind weitere Interrupts gesperrt (EXL=1), bis <code>eret</code> ausgeführt wird.</li>
+  <li><code>eret</code> löscht <strong>nicht</strong> IP0 — das muss separat quittiert werden.</li>
+  <li><code>$k0</code>/<code>$k1</code> sind für den Handler reserviert (werden nicht automatisch gesichert).</li>
+</ul>
+
+<h2>6. Peripherie (MMIO)</h2>
+<p>Alle Peripherie-Blöcke liegen ab <code>0x1000_0000</code> im Daten-Adressraum. Zugriff per <code>lw</code>/<code>sw</code>. Details und Registerkarten: <a href="02_datenblatt.html">Datenblatt</a>.</p>
+<table>
+  <tr><th>Block</th><th>Basis-Adresse</th><th>Funktion</th></tr>
+  <tr><td>UART</td><td><code>0x1000_0000</code></td><td>Serielle Schnittstelle (DATA/STATUS/DIV), 8N1</td></tr>
+  <tr><td>GPIO</td><td><code>0x1000_0010</code></td><td>32-Bit Ein-/Ausgänge</td></tr>
+  <tr><td>Timer/PWM</td><td><code>0x1000_0020</code></td><td>Zähler + PWM + periodischer IRQ</td></tr>
+  <tr><td>IRQ-Status</td><td><code>0x1000_0030</code></td><td>bit0 = Timer-IRQ pending</td></tr>
+</table>
+
+<h3>6.1 UART-Senden (Polling)</h3>
+<pre>    li   $t0, 0x10000004      # UART-STATUS
+    li   $t1, 0x10000000      # UART-DATA
+wait:
+    lw   $t2, 0($t0)
+    andi $t2, $t2, 2          # tx_busy?
+    bne  $t2, $zero, wait
+    li   $t3, 'A'
+    sw   $t3, 0($t1)          # Zeichen senden</pre>
+
+<h3>6.2 Timer-Interrupt einrichten</h3>
+<pre>    li   $t0, 0x10000020      # Timer-Basis
+    li   $t1, 100000000       # 1 s @ 100 MHz
+    sw   $t1, 4($t0)          # PERIOD
+    li   $t1, 50000000        # 50 % Duty
+    sw   $t1, 8($t0)          # DUTY
+    li   $t1, 3               # enable + irq_en
+    sw   $t1, 0($t0)          # CTRL
+    li   $t0, 1
+    mtc0 $t0, $12             # global IE=1</pre>
+
+<h2>7. Simulation und Tests</h2>
+<h3>7.1 Voraussetzungen</h3>
+<ul>
+  <li>GHDL (mit <code>--std=08</code>, VHDL-2008)</li>
+  <li>Python 3 (für den Assembler)</li>
+</ul>
+<h3>7.2 Alle Tests ausführen</h3>
+<pre>sh sim/run_ghdl.sh</pre>
+<p>Das Skript assembliert <code>sw/test_cpu.s</code> und <code>sw/demo.s</code>, kompiliert alle RTL-Dateien in ein Workdir und führt aus: <code>tb_alu</code>, <code>tb_uart</code>, <code>tb_cpu</code>, <code>tb_soc</code>.</p>
+
+<h3>7.3 Einzelne Testbenches</h3>
+<pre>cd sim
+# CPU-Kompletttest (inkl. Interrupt-Test)
+ghdl -a --std=08 ../rtl/core/*.vhd tb_cpu.vhd
+ghdl -e --std=08 tb_cpu
+ghdl -r --std=08 tb_cpu --stop-time=200us
+
+# CP0-Einzeltests
+ghdl -a --std=08 ../rtl/core/mips_pkg.vhd ../rtl/core/cp0.vhd tb_cp0.vhd
+ghdl -e --std=08 tb_cp0
+ghdl -r --std=08 tb_cp0 --stop-time=1us</pre>
+
+<h3>7.4 Testprogramm (<code>sw/test_cpu.s</code>)</h3>
+<p>Testet: ALU-Operationen, Forwarding, Load-Use-Hazard, Store-Load-Hazard, lui/ori/andi, Shifts, MULT/DIV, Branches, jal/jr, Byte/Halbwort-Zugriffe, Interrupt (irq_cnt bei <code>0x200</code>, EPC bei <code>0x204</code>). Ergebnisse werden an Datenadressen <code>0x100</code>–<code>0x204</code> geschrieben und vom Testbench geprüft.</p>
+
+<h2>8. FPGA-Integration</h2>
+<h3>8.1 Arty S7-50 (Entwicklung)</h3>
+<p>Top-Level: <code>rtl/top/top_arty_s7.vhd</code>, Constraints: <code>constraints/arty_s7_50.xdc</code>. 100 MHz an E3, Reset = BTN0, LEDs/Switches/PMOD/UART siehe Datenblatt.</p>
+<h3>8.2 GateMate A1 (Zielplattform)</h3>
+<p>Top-Level: <code>rtl/top/top_gatemate_a1.vhd</code>, Constraints: <code>constraints/gatemate_a1.pcf</code>. 100 MHz Oszillator, Reset aktiv low, 8 LEDs, 32 GPIO out/in, UART, PWM.</p>
+<h3>8.3 Speicher initialisieren</h3>
+<p>Die <code>.mem</code>-Dateien (Instruktionen + Daten) werden beim Synthese-Build in die BRAMs geladen (Generic <code>INIT_FILE</code> / <code>DATA_INIT</code> am SoC-Top). Für die Simulation liegen sie im <code>sim/</code>-Verzeichnis.</p>
+
+<h2>9. Dateien im Überblick</h2>
+<pre>docu/         Dokumentation (HTML: Doku, Datenblatt, techn. Beschreibung, formale Spezifikation)
+rtl/          VHDL-Quellcode (core/, soc/, top/)
+sim/          GHDL-Testbenches + .mem-Dateien + run_ghdl.sh
+sw/           Mini-Assembler (asm.py) + Beispielprogramme
+constraints/  XDC/PCF für beide Boards</pre>
+
+<h2>10. Weitere Dokumente</h2>
+<table>
+  <tr><th>Dokument</th><th>Inhalt</th></tr>
+  <tr><td><a href="02_datenblatt.html">02 — Datenblatt</a></td><td>Pin-Belegung, MMIO-Register, elektrische Kennwerte</td></tr>
+  <tr><td><a href="03_technische_beschreibung.html">03 — Technische Beschreibung</a></td><td>Pipeline, Hazards, Forwarding, Timing, Synthese</td></tr>
+  <tr><td><a href="04_formale_spezifikation.html">04 — Formale Spezifikation</a></td><td>Vollständige ISA-Spezifikation (implementierungsunabhängig, rebuild-fähig)</td></tr>
+</table>
+
+</main>
+<footer>GreenGemCPU — Version 1.0</footer>
+</body>
+</html>

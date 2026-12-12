@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GreenGemCPU — Formale Spezifikation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>GreenGemCPU</h1>
+  <p class="subtitle">32-Bit MIPS-artiger Prozessor in VHDL — Formale Spezifikation</p>
+  <nav>
+    <a href="index.html">Index</a>
+    <a href="01_dokumentation.html">Dokumentation</a>
+    <a href="02_datenblatt.html">Datenblatt</a>
+    <a href="03_technische_beschreibung.html">Technische Beschreibung</a>
+    <a href="04_formale_spezifikation.html" class="active">Formale Spezifikation</a>
+  </nav>
+</header>
+<main>
+
+<p><strong>Version 1.0</strong> — Diese Spezifikation beschreibt die Architektur des GreenGemCPU vollständig und implementierungsunabhängig. Ein Prozessor, der dieser Spezifikation genügt, ist funktional äquivalent zum GreenGemCPU, unabhängig von interner Struktur (Pipeline, Speicherorganisation, RTL-Details).</p>
+
+<h2>1. Grundlegende Eigenschaften</h2>
+<table>
+  <tr><th>Merkmal</th><th>Wert</th></tr>
+  <tr><td>Architektur</td><td>32-Bit, little-endian, Harvard (getrennter Instruktions-/Datenbus)</td></tr>
+  <tr><td>Register</td><td>32 × 32 Bit Universalregister <code>$0</code>–<code>$31</code>; <code>$0</code> ist fest 0</td></tr>
+  <tr><td>Adressraum</td><td>32 Bit, byte-adressierbar, Wort-Alignment bei LW/SW</td></tr>
+  <tr><td>Instruktionslänge</td><td>fest 32 Bit, alle Instruktionen wort-aligned</td></tr>
+  <tr><td>Delay-Slot</td><td><strong>keiner</strong> — Branches/Jumps wirken sofort auf die nächste Instruktion</td></tr>
+  <tr><td>Endianness</td><td>Little-Endian (Byte 0 = niederwertigstes Byte)</td></tr>
+  <tr><td>Reset-Verhalten</td><td>PC = <code>0x00000000</code>, alle Register = 0, CP0-Status/Cause/EPC = 0</td></tr>
+</table>
+
+<h2>2. Instruktionsformate</h2>
+<p>Alle Instruktionen sind 32 Bit breit. Bit 31 ist das MSB.</p>
+
+<h3>2.1 R-Typ (Register-Register)</h3>
+<pre> 31      26 25    21 20    16 15    11 10     6 5      0
+┌──────────┬─────────┬─────────┬─────────┬────────┬────────┐
+│ opcode   │   rs    │   rt    │   rd    │ shamt  │ funct  │
+│  6 Bit   │  5 Bit  │  5 Bit  │  5 Bit  │ 5 Bit  │ 6 Bit  │
+└──────────┴─────────┴─────────┴─────────┴────────┴────────┘</pre>
+
+<h3>2.2 I-Typ (Immediate)</h3>
+<pre> 31      26 25    21 20    16 15              0
+┌──────────┬─────────┬─────────┬─────────────────┐
+│ opcode   │   rs    │   rt    │    immediate    │
+│  6 Bit   │  5 Bit  │  5 Bit  │     16 Bit      │
+└──────────┴─────────┴─────────┴─────────────────┘</pre>
+
+<h3>2.3 J-Typ (Jump)</h3>
+<pre> 31      26 25                          0
+┌──────────┬────────────────────────────┐
+│ opcode   │          target            │
+│  6 Bit   │         26 Bit             │
+└──────────┴────────────────────────────┘</pre>
+<p>Sprungziel = <code>{PC+4}[31:28] &amp; target &amp; "00"</code>.</p>
+
+<h2>3. Befehlssatz (ISA)</h2>
+<h3>3.1 Opcodes</h3>
+<table>
+  <tr><th>Opcode</th><th>Name</th><th>Format</th><th>Beschreibung</th></tr>
+  <tr><td><code>000000</code></td><td>R-Typ</td><td>R</td><td>siehe funct-Tabelle</td></tr>
+  <tr><td><code>000001</code></td><td>REGIMM</td><td>I</td><td><code>bltz</code> (rt=0), <code>bgez</code> (rt=1)</td></tr>
+  <tr><td><code>000010</code></td><td><code>j</code></td><td>J</td><td>Sprung zu target</td></tr>
+  <tr><td><code>000011</code></td><td><code>jal</code></td><td>J</td><td>Sprung + Link: <code>$31 ← PC+4</code></td></tr>
+  <tr><td><code>000100</code></td><td><code>beq</code></td><td>I</td><td>Branch wenn <code>rs = rt</code></td></tr>
+  <tr><td><code>000101</code></td><td><code>bne</code></td><td>I</td><td>Branch wenn <code>rs ≠ rt</code></td></tr>
+  <tr><td><code>000110</code></td><td><code>blez</code></td><td>I</td><td>Branch wenn <code>rs ≤ 0</code> (signed)</td></tr>
+  <tr><td><code>000111</code></td><td><code>bgtz</code></td><td>I</td><td>Branch wenn <code>rs &gt; 0</code> (signed)</td></tr>
+  <tr><td><code>001000</code></td><td><code>addi</code></td><td>I</td><td><code>rt ← rs + imm</code> (signed, Überlauf ignoriert)</td></tr>
+  <tr><td><code>001001</code></td><td><code>addiu</code></td><td>I</td><td><code>rt ← rs + imm</code> (unsigned, kein Überlauf)</td></tr>
+  <tr><td><code>001010</code></td><td><code>slti</code></td><td>I</td><td><code>rt ← (rs &lt; imm signed) ? 1 : 0</code></td></tr>
+  <tr><td><code>001011</code></td><td><code>sltiu</code></td><td>I</td><td><code>rt ← (rs &lt; imm unsigned) ? 1 : 0</code></td></tr>
+  <tr><td><code>001100</code></td><td><code>andi</code></td><td>I</td><td><code>rt ← rs AND zero_ext(imm)</code></td></tr>
+  <tr><td><code>001101</code></td><td><code>ori</code></td><td>I</td><td><code>rt ← rs OR zero_ext(imm)</code></td></tr>
+  <tr><td><code>001110</code></td><td><code>xori</code></td><td>I</td><td><code>rt ← rs XOR zero_ext(imm)</code></td></tr>
+  <tr><td><code>001111</code></td><td><code>lui</code></td><td>I</td><td><code>rt ← imm &lt;&lt; 16</code></td></tr>
+  <tr><td><code>010000</code></td><td>COP0</td><td>R</td><td><code>mfc0</code> / <code>mtc0</code> / <code>eret</code> (siehe §6)</td></tr>
+  <tr><td><code>100000</code></td><td><code>lb</code></td><td>I</td><td><code>rt ← sign_ext(Mem[rs+imm].byte)</code></td></tr>
+  <tr><td><code>100001</code></td><td><code>lh</code></td><td>I</td><td><code>rt ← sign_ext(Mem[rs+imm].half)</code></td></tr>
+  <tr><td><code>100011</code></td><td><code>lw</code></td><td>I</td><td><code>rt ← Mem[rs+imm]</code> (Wort)</td></tr>
+  <tr><td><code>100100</code></td><td><code>lbu</code></td><td>I</td><td><code>rt ← zero_ext(Mem[rs+imm].byte)</code></td></tr>
+  <tr><td><code>100101</code></td><td><code>lhu</code></td><td>I</td><td><code>rt ← zero_ext(Mem[rs+imm].half)</code></td></tr>
+  <tr><td><code>101000</code></td><td><code>sb</code></td><td>I</td><td><code>Mem[rs+imm].byte ← rt[7:0]</code></td></tr>
+  <tr><td><code>101001</code></td><td><code>sh</code></td><td>I</td><td><code>Mem[rs+imm].half ← rt[15:0]</code></td></tr>
+  <tr><td><code>101011</code></td><td><code>sw</code></td><td>I</td><td><code>Mem[rs+imm] ← rt</code> (Wort)</td></tr>
+</table>
+
+<h3>3.2 R-Typ-Funktionen (funct-Feld)</h3>
+<table>
+  <tr><th>funct</th><th>Name</th><th>Beschreibung</th></tr>
+  <tr><td><code>000000</code></td><td><code>sll</code></td><td><code>rd ← rt &lt;&lt; shamt</code></td></tr>
+  <tr><td><code>000010</code></td><td><code>srl</code></td><td><code>rd ← rt &gt;&gt; shamt</code> (logisch)</td></tr>
+  <tr><td><code>000011</code></td><td><code>sra</code></td><td><code>rd ← rt &gt;&gt; shamt</code> (arithmetisch)</td></tr>
+  <tr><td><code>000100</code></td><td><code>sllv</code></td><td><code>rd ← rt &lt;&lt; rs[4:0]</code></td></tr>
+  <tr><td><code>000110</code></td><td><code>srlv</code></td><td><code>rd ← rt &gt;&gt; rs[4:0]</code> (logisch)</td></tr>
+  <tr><td><code>000111</code></td><td><code>srav</code></td><td><code>rd ← rt &gt;&gt; rs[4:0]</code> (arithmetisch)</td></tr>
+  <tr><td><code>001000</code></td><td><code>jr</code></td><td><code>PC ← rs</code></td></tr>
+  <tr><td><code>001001</code></td><td><code>jalr</code></td><td><code>rd ← PC+4; PC ← rs</code></td></tr>
+  <tr><td><code>001100</code></td><td><code>syscall</code></td><td>keine Wirkung (reserviert)</td></tr>
+  <tr><td><code>010000</code></td><td><code>mfhi</code></td><td><code>rd ← HI</code></td></tr>
+  <tr><td><code>010001</code></td><td><code>mthi</code></td><td><code>HI ← rs</code></td></tr>
+  <tr><td><code>010010</code></td><td><code>mflo</code></td><td><code>rd ← LO</code></td></tr>
+  <tr><td><code>010011</code></td><td><code>mtlo</code></td><td><code>LO ← rs</code></td></tr>
+  <tr><td><code>011000</code></td><td><code>mult</code></td><td><code>{HI,LO} ← rs × rt</code> (signed, 64 Bit)</td></tr>
+  <tr><td><code>011001</code></td><td><code>multu</code></td><td><code>{HI,LO} ← rs × rt</code> (unsigned, 64 Bit)</td></tr>
+  <tr><td><code>011010</code></td><td><code>div</code></td><td><code>LO ← rs / rt, HI ← rs mod rt</code> (signed)</td></tr>
+  <tr><td><code>011011</code></td><td><code>divu</code></td><td><code>LO ← rs / rt, HI ← rs mod rt</code> (unsigned)</td></tr>
+  <tr><td><code>100000</code></td><td><code>add</code></td><td><code>rd ← rs + rt</code></td></tr>
+  <tr><td><code>100001</code></td><td><code>addu</code></td><td><code>rd ← rs + rt</code></td></tr>
+  <tr><td><code>100010</code></td><td><code>sub</code></td><td><code>rd ← rs − rt</code></td></tr>
+  <tr><td><code>100011</code></td><td><code>subu</code></td><td><code>rd ← rs − rt</code></td></tr>
+  <tr><td><code>100100</code></td><td><code>and</code></td><td><code>rd ← rs AND rt</code></td></tr>
+  <tr><td><code>100101</code></td><td><code>or</code></td><td><code>rd ← rs OR rt</code></td></tr>
+  <tr><td><code>100110</code></td><td><code>xor</code></td><td><code>rd ← rs XOR rt</code></td></tr>
+  <tr><td><code>100111</code></td><td><code>nor</code></td><td><code>rd ← NOT (rs OR rt)</code></td></tr>
+  <tr><td><code>101010</code></td><td><code>slt</code></td><td><code>rd ← (rs &lt; rt signed) ? 1 : 0</code></td></tr>
+  <tr><td><code>101011</code></td><td><code>sltu</code></td><td><code>rd ← (rs &lt; rt unsigned) ? 1 : 0</code></td></tr>
+</table>
+
+<h3>3.3 Immediate-Sign-Extension</h3>
+<ul>
+  <li><code>addi</code>, <code>addiu</code>, <code>slti</code>, <code>sltiu</code>, Loads/Stores: Immediate wird <strong>sign-extended</strong> auf 32 Bit.</li>
+  <li><code>andi</code>, <code>ori</code>, <code>xori</code>, <code>lui</code>: Immediate wird <strong>zero-extended</strong> auf 32 Bit.</li>
+</ul>
+
+<h3>3.4 Branch-Ziel</h3>
+<p>Branch-Ziel = <code>PC + 4 + sign_ext(imm) &lt;&lt; 2</code> (relativ zum PC+4 der auf den Branch folgenden Instruktion).</p>
+
+<h3>3.5 Semantik von Branches/Jumps (kein Delay-Slot)</h3>
+<p>Die auf einen Branch/Jump folgende Instruktion wird <strong>nicht</strong> ausgeführt, wenn der Branch genommen wird.</p>
+
+<h2>4. Register</h2>
+<table>
+  <tr><th>Nr.</th><th>Name</th><th>Verwendung</th></tr>
+  <tr><td><code>$0</code></td><td><code>$zero</code></td><td>konstant 0 (Schreibzugriffe werden ignoriert)</td></tr>
+  <tr><td><code>$1</code></td><td><code>$at</code></td><td>Assembler-reserviert</td></tr>
+  <tr><td><code>$2</code>–<code>$3</code></td><td><code>$v0</code>–<code>$v1</code></td><td>Rückgabewerte</td></tr>
+  <tr><td><code>$4</code>–<code>$7</code></td><td><code>$a0</code>–<code>$a3</code></td><td>Argumente</td></tr>
+  <tr><td><code>$8</code>–<code>$15</code></td><td><code>$t0</code>–<code>$t7</code></td><td>temporär</td></tr>
+  <tr><td><code>$16</code>–<code>$23</code></td><td><code>$s0</code>–<code>$s7</code></td><td>gesichert</td></tr>
+  <tr><td><code>$24</code>–<code>$25</code></td><td><code>$t8</code>–<code>$t9</code></td><td>temporär</td></tr>
+  <tr><td><code>$26</code>–<code>$27</code></td><td><code>$k0</code>–<code>$k1</code></td><td>Kernel/Interrupt-Handler</td></tr>
+  <tr><td><code>$28</code></td><td><code>$gp</code></td><td>globaler Zeiger</td></tr>
+  <tr><td><code>$29</code></td><td><code>$sp</code></td><td>Stack-Pointer</td></tr>
+  <tr><td><code>$30</code></td><td><code>$fp</code>/<code>$s8</code></td><td>Frame-Pointer</td></tr>
+  <tr><td><code>$31</code></td><td><code>$ra</code></td><td>Rücksprungadresse</td></tr>
+</table>
+<p>Spezielle Register: <strong>HI</strong>, <strong>LO</strong> (32 Bit, nur über <code>mfhi/mflo/mthi/mtlo</code> zugänglich).</p>
+
+<h2>5. Speichermodell</h2>
+<h3>5.1 Adressraum (Datenbus)</h3>
+<table>
+  <tr><th>Bereich</th><th>Größe</th><th>Funktion</th></tr>
+  <tr><td><code>0x0000_0000</code> – <code>0x0000_3FFF</code></td><td>16 KiB</td><td>Daten-RAM (Lese-/Schreibzugriff)</td></tr>
+  <tr><td><code>0x1000_0000</code> – <code>0x1000_000F</code></td><td>16 B</td><td>UART (MMIO)</td></tr>
+  <tr><td><code>0x1000_0010</code> – <code>0x1000_001F</code></td><td>16 B</td><td>GPIO (MMIO)</td></tr>
+  <tr><td><code>0x1000_0020</code> – <code>0x1000_002F</code></td><td>16 B</td><td>Timer/PWM (MMIO)</td></tr>
+  <tr><td><code>0x1000_0030</code> – <code>0x1000_003F</code></td><td>16 B</td><td>IRQ-Status (MMIO)</td></tr>
+</table>
+<p>Adressen außerhalb dieser Bereiche: Lesezugriff liefert 0, Schreibzugriff wird ignoriert.</p>
+
+<h3>5.2 Instruktionsspeicher (Harvard)</h3>
+<p>Getrennter Instruktionsbus, mindestens 8192 Worte (32 KiB). Reset-Vektor: <code>0x00000000</code>. IRQ-Vektor: <code>0x00000080</code>.</p>
+
+<h3>5.3 Ausrichtung und Byte-Enable</h3>
+<ul>
+  <li><code>lw</code>/<code>sw</code>: Adresse muss wort-aligned sein (Bit 1:0 = 0). Verhalten bei Fehlausrichtung ist undefiniert.</li>
+  <li><code>lh</code>/<code>lhu</code>/<code>sh</code>: Adresse muss halfword-aligned sein (Bit 0 = 0).</li>
+  <li><code>lb</code>/<code>lbu</code>/<code>sb</code>: beliebige Byte-Adresse.</li>
+  <li>Little-Endian: Byte an Adresse <code>A</code> ist <code>Mem[A/4][(A mod 4)*8+7 : (A mod 4)*8]</code>.</li>
+</ul>
+
+<h3>5.4 MMIO-Register</h3>
+<h4>UART (<code>0x1000_0000</code>)</h4>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Beschreibung</th></tr>
+  <tr><td><code>0x0</code></td><td>DATA</td><td>R/W</td><td>W: TX-Byte senden (falls TX frei); R: RX-Byte (löscht rx_valid)</td></tr>
+  <tr><td><code>0x4</code></td><td>STATUS</td><td>R</td><td>bit0 = rx_valid, bit1 = tx_busy</td></tr>
+  <tr><td><code>0x8</code></td><td>DIV</td><td>R/W</td><td>Takte pro Bit (Default = CLK_FREQ/BAUD)</td></tr>
+</table>
+<p>Format: 8N1, LSB zuerst.</p>
+
+<h4>GPIO (<code>0x1000_0010</code>)</h4>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Beschreibung</th></tr>
+  <tr><td><code>0x0</code></td><td>OUT</td><td>R/W</td><td>Ausgangsregister (32 Bit, direkt auf Pins)</td></tr>
+  <tr><td><code>0x4</code></td><td>IN</td><td>R</td><td>Eingangs-Pins (32 Bit, read-only)</td></tr>
+</table>
+
+<h4>Timer/PWM (<code>0x1000_0020</code>)</h4>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Beschreibung</th></tr>
+  <tr><td><code>0x0</code></td><td>CTRL</td><td>R/W</td><td>bit0 = enable, bit1 = irq_enable</td></tr>
+  <tr><td><code>0x4</code></td><td>PERIOD</td><td>R/W</td><td>Periode in Takten (Umlauf bei count = PERIOD)</td></tr>
+  <tr><td><code>0x8</code></td><td>DUTY</td><td>R/W</td><td>PWM-High-Zeit in Takten</td></tr>
+  <tr><td><code>0xC</code></td><td>COUNT</td><td>R/W</td><td>R: Zählerstand; W: IRQ quittieren + Zähler zurücksetzen</td></tr>
+</table>
+<p>PWM-Ausgang: <code>pwm = '1'</code> solange <code>count &lt; DUTY</code>. IRQ (level) bei jedem Umlauf, wenn <code>irq_enable = 1</code>.</p>
+
+<h4>IRQ-Status (<code>0x1000_0030</code>)</h4>
+<table>
+  <tr><th>Offset</th><th>Bit</th><th>Beschreibung</th></tr>
+  <tr><td><code>0x0</code></td><td>[0]</td><td>Timer-IRQ pending</td></tr>
+</table>
+
+<h2>6. Coprozessor 0 (CP0) — Interrupt-Modell</h2>
+<h3>6.1 CP0-Register</h3>
+<table>
+  <tr><th>Index (rd)</th><th>Name</th><th>Beschreibung</th></tr>
+  <tr><td>12 (<code>01100</code>)</td><td>Status</td><td>bit0 = IE, bit1 = EXL</td></tr>
+  <tr><td>13 (<code>01101</code>)</td><td>Cause</td><td>bit8 = IP0</td></tr>
+  <tr><td>14 (<code>01110</code>)</td><td>EPC</td><td>Exception-PC</td></tr>
+</table>
+
+<h3>6.2 Status-Bits</h3>
+<table>
+  <tr><th>Bit</th><th>Name</th><th>Bedeutung</th></tr>
+  <tr><td>0</td><td>IE</td><td>Interrupt Enable — globale Freigabe</td></tr>
+  <tr><td>1</td><td>EXL</td><td>Exception Level — gesetzt bei Interrupt-Annahme, löscht IE-Wirkung</td></tr>
+</table>
+
+<h3>6.3 Cause-Bits</h3>
+<table>
+  <tr><th>Bit</th><th>Name</th><th>Bedeutung</th></tr>
+  <tr><td>8</td><td>IP0</td><td>Interrupt Pending — gesetzt bei Interrupt-Annahme</td></tr>
+</table>
+
+<h3>6.4 Instruktionen</h3>
+<table>
+  <tr><th>Instruktion</th><th>Encoding</th><th>Semantik</th></tr>
+  <tr><td><code>mfc0 rt, rd</code></td><td>COP0, rs=00000, rt, rd, funct=0</td><td><code>rt ← CP0[rd]</code></td></tr>
+  <tr><td><code>mtc0 rt, rd</code></td><td>COP0, rs=00100, rt, rd, funct=0</td><td><code>CP0[rd] ← rt</code></td></tr>
+  <tr><td><code>eret</code></td><td><code>0x42000018</code></td><td><code>PC ← EPC; EXL ← 0</code> (IP0 bleibt unverändert)</td></tr>
+</table>
+
+<h3>6.5 Interrupt-Ablauf (architektural)</h3>
+<p>Ein externer Interrupt-Eingang <code>irq</code> (level-aktiv) wird angenommen, wenn gilt:</p>
+<pre>irq_take = irq AND IE AND NOT EXL</pre>
+<p>Bei Annahme:</p>
+<ol>
+  <li><code>EPC ← PC</code> der aktuell ausgeführten Instruktion</li>
+  <li><code>Cause.IP0 ← 1</code></li>
+  <li><code>Status.EXL ← 1</code></li>
+  <li><code>PC ← 0x00000080</code> (IRQ-Vektor)</li>
+  <li>Die Instruktion im Pipeline-Stadium wird nicht zu Ende geführt; alle jüngeren Instruktionen werden verworfen.</li>
+</ol>
+<p><code>eret</code> kehrt zurück: <code>PC ← EPC</code>, <code>EXL ← 0</code>. <strong>IP0 wird durch <code>eret</code> nicht gelöscht</strong> — die Quittierung erfolgt durch Schreiben auf Cause (mtc0) oder die IRQ-Quelle.</p>
+
+<h3>6.6 Priorität</h3>
+<p>Wenn in demselben Takt ein Interrupt angenommen wird und ein <code>mtc0</code>-Write läuft, hat der Interrupt Vorrang (EPC/EXL/IP0 vom Interrupt gewinnen).</p>
+
+<h2>7. Reset</h2>
+<p><code>rst = 1</code> (synchron, aktiv high): PC ← <code>0x00000000</code>, alle GPRs ← 0, HI/LO ← 0, CP0 Status/Cause/EPC ← 0, MMIO-Register auf Default (UART-DIV = CLK_FREQ/BAUD, Timer-PERIOD = <code>0x0000FFFF</code>, Timer-DUTY = <code>0x00008000</code>, GPIO-OUT = 0).</p>
+
+<h2>8. Undefiniertes Verhalten</h2>
+<ul>
+  <li>Fehlausgerichtete <code>lw</code>/<code>sw</code>/<code>lh</code>/<code>lhu</code>/<code>sh</code></li>
+  <li><code>div</code>/<code>divu</code> mit Divisor 0 (Ergebnis undefiniert)</li>
+  <li>Lesen/Schreiben auf undekodierte CP0-Register (Rückgabe 0, Schreibzugriff ignoriert)</li>
+  <li>Schreiben auf <code>$zero</code> (wird ignoriert)</li>
+</ul>
+
+</main>
+<footer>GreenGemCPU — Version 1.0</footer>
+</body>
+</html>

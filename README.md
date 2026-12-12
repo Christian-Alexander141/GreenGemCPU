@@ -171,3 +171,15 @@ PWM + GPIO[7:4] auf PMOD JA, USB-UART auf A9/D10.
 `sw/demo.s` zeigt: UART-Initialisierung und String-Ausgabe (115200 8N1 @ 100 MHz),
 Timer/PWM mit periodischem Interrupt (1 s, 50 % Duty), Interrupt-Handler
 mit `mtc0`/`eret`, UART-Echo mit LED-Toggle in der Hauptschleife.
+
+## Dokumentation
+
+Ausführliche Dokumentation als HTML in [`docu/`](docu/index.html):
+
+| Datei | Inhalt |
+|---|---|
+| `docu/index.html` | Übersicht / Einstieg |
+| `docu/01_dokumentation.html` | Ausführliche Anwenderdokumentation (Architektur, ISA, Assembler, Interrupts, MMIO, Simulation, FPGA) |
+| `docu/02_datenblatt.html` | Pin-Belegung, Kennwerte, MMIO-Registerkarten, CP0, Interrupt-Verhalten |
+| `docu/03_technische_beschreibung.html` | Implementierung: Pipeline, Hazards, Forwarding, Speicher, Synthese |
+| `docu/04_formale_spezifikation.html` | Implementierungsunabhängige Architekturspezifikation (rebuild-fähig) |

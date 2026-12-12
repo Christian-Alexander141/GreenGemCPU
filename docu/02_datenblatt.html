@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GreenGemCPU — Datenblatt</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>GreenGemCPU</h1>
+  <p class="subtitle">32-Bit MIPS-artiger Prozessor in VHDL — Datenblatt</p>
+  <nav>
+    <a href="index.html">Index</a>
+    <a href="01_dokumentation.html">Dokumentation</a>
+    <a href="02_datenblatt.html" class="active">Datenblatt</a>
+    <a href="03_technische_beschreibung.html">Technische Beschreibung</a>
+    <a href="04_formale_spezifikation.html">Formale Spezifikation</a>
+  </nav>
+</header>
+<main>
+
+<h2>1. Allgemeine Daten</h2>
+<table>
+  <tr><th>Merkmal</th><th>Wert</th></tr>
+  <tr><td>Typ</td><td>Harvard-Prozessor-SoC (FPGA-Softcore)</td></tr>
+  <tr><td>Wortbreite</td><td>32 Bit</td></tr>
+  <tr><td>Register</td><td>32 × 32 Bit + HI/LO</td></tr>
+  <tr><td>Instruktionsspeicher</td><td>32 KiB BRAM (8192 Worte, konfigurierbar)</td></tr>
+  <tr><td>Datenspeicher</td><td>16 KiB BRAM (4096 Worte, konfigurierbar)</td></tr>
+  <tr><td>Takt</td><td>bis 100 MHz (getestet), board-abhängig</td></tr>
+  <tr><td>Reset</td><td>synchron, aktiv high</td></tr>
+  <tr><td>Betriebsspannung</td><td>board-abhängig (FPGA-I/O)</td></tr>
+  <tr><td>Beschreibungssprache</td><td>VHDL-2008</td></tr>
+</table>
+
+<h2>2. Pin-Belegung</h2>
+<h3>2.1 SoC-Top (<code>soc</code>)</h3>
+<table>
+  <tr><th>Pin</th><th>Richtung</th><th>Breite</th><th>Beschreibung</th></tr>
+  <tr><td><code>clk</code></td><td>in</td><td>1</td><td>Systemtakt</td></tr>
+  <tr><td><code>rst</code></td><td>in</td><td>1</td><td>Reset, aktiv high, synchron</td></tr>
+  <tr><td><code>uart_txd</code></td><td>out</td><td>1</td><td>UART TX (FPGA → PC)</td></tr>
+  <tr><td><code>uart_rxd</code></td><td>in</td><td>1</td><td>UART RX (PC → FPGA)</td></tr>
+  <tr><td><code>gpio_out</code></td><td>out</td><td>32</td><td>GPIO-Ausgangsregister</td></tr>
+  <tr><td><code>gpio_in</code></td><td>in</td><td>32</td><td>GPIO-Eingänge</td></tr>
+  <tr><td><code>pwm_out</code></td><td>out</td><td>1</td><td>Timer-PWM-Ausgang</td></tr>
+  <tr><td><code>pc_debug</code></td><td>out</td><td>32</td><td>aktuelle PC (Debug)</td></tr>
+  <tr><td><code>dbg_uart_state</code></td><td>out</td><td>2</td><td>UART-TX-Zustand (Debug)</td></tr>
+  <tr><td><code>dbg_uart_cnt</code></td><td>out</td><td>32</td><td>UART-TX-Bitzähler (Debug)</td></tr>
+  <tr><td><code>dbg_uart_div</code></td><td>out</td><td>32</td><td>UART-DIV-Register (Debug)</td></tr>
+</table>
+
+<h3>2.2 Board-Top Arty S7-50 (<code>top_arty_s7</code>)</h3>
+<table>
+  <tr><th>Pin</th><th>FPGA-Pin</th><th>Richtung</th><th>Funktion</th></tr>
+  <tr><td><code>clk100</code></td><td>E3</td><td>in</td><td>100 MHz</td></tr>
+  <tr><td><code>btn[0]</code></td><td>D9</td><td>in</td><td>Reset (aktiv high)</td></tr>
+  <tr><td><code>btn[3:1]</code></td><td>C9, B9, B8</td><td>in</td><td>—</td></tr>
+  <tr><td><code>sw[3:0]</code></td><td>A8, C11, C10, A10</td><td>in</td><td>→ GPIO_IN[3:0]</td></tr>
+  <tr><td><code>led[3:0]</code></td><td>H5, J5, T9, T10</td><td>out</td><td>← GPIO_OUT[3:0]</td></tr>
+  <tr><td><code>ja[3:0]</code></td><td>J17, J18, K1, K2</td><td>out</td><td>← GPIO_OUT[7:4]</td></tr>
+  <tr><td><code>pwm</code></td><td>J17</td><td>out</td><td>PWM</td></tr>
+  <tr><td><code>uart_txd</code></td><td>D10</td><td>out</td><td>USB-UART TX</td></tr>
+  <tr><td><code>uart_rxd</code></td><td>A9</td><td>in</td><td>USB-UART RX</td></tr>
+</table>
+
+<h3>2.3 Board-Top GateMate A1 (<code>top_gatemate_a1</code>)</h3>
+<table>
+  <tr><th>Pin</th><th>Richtung</th><th>Funktion</th></tr>
+  <tr><td><code>clk</code></td><td>in</td><td>100 MHz Oszillator</td></tr>
+  <tr><td><code>rst_n</code></td><td>in</td><td>Reset, aktiv low</td></tr>
+  <tr><td><code>leds[7:0]</code></td><td>out</td><td>← GPIO_OUT[7:0]</td></tr>
+  <tr><td><code>gpio[31:0]</code></td><td>out</td><td>← GPIO_OUT (Anlage: Schrittmotoren etc.)</td></tr>
+  <tr><td><code>gpio_in[31:0]</code></td><td>in</td><td>→ GPIO_IN (Endschalter, Drehgeber)</td></tr>
+  <tr><td><code>uart_txd</code> / <code>uart_rxd</code></td><td>out / in</td><td>USB-UART</td></tr>
+  <tr><td><code>pwm</code></td><td>out</td><td>Spindel-/Vorschub-PWM</td></tr>
+</table>
+<p>Pinning siehe <code>constraints/gatemate_a1.pcf</code>.</p>
+
+<h2>3. Elektrische Kennwerte</h2>
+<table>
+  <tr><th>Parameter</th><th>Wert</th><th>Bemerkung</th></tr>
+  <tr><td>Systemtakt</td><td>100 MHz (nominal)</td><td>board-abhängig, bis 100 MHz getestet</td></tr>
+  <tr><td>UART-Baudrate</td><td>115200 (Default)</td><td>über DIV-Register programmierbar</td></tr>
+  <tr><td>UART-Format</td><td>8N1</td><td>fest</td></tr>
+  <tr><td>UART-Takte pro Bit (Default)</td><td>CLK_FREQ / BAUD = 868 @ 100 MHz / 115200</td><td></td></tr>
+  <tr><td>Timer-Auflösung</td><td>1 Takt (10 ns @ 100 MHz)</td><td></td></tr>
+  <tr><td>PWM-Frequenz</td><td>CLK_FREQ / (PERIOD+1)</td><td>PERIOD ist 32 Bit</td></tr>
+  <tr><td>Reset-Polarität</td><td>aktiv high (synchron)</td><td></td></tr>
+</table>
+
+<h2>4. Speicherlandkarte</h2>
+<h3>4.1 Übersicht</h3>
+<pre>0x0000_0000 ┌──────────────────────┐
+            │   Daten-RAM (16 KiB)  │  LW/SW/LB/SB...
+0x0000_3FFF └──────────────────────┘
+0x0000_4000     (undef. — liest 0)
+   ...
+0x1000_0000 ┌──────────────────────┐
+            │   UART   (16 B)        │
+0x1000_000F └──────────────────────┘
+0x1000_0010 ┌──────────────────────┐
+            │   GPIO   (16 B)        │
+0x1000_001F └──────────────────────┘
+0x1000_0020 ┌──────────────────────┐
+            │   Timer/PWM (16 B)     │
+0x1000_002F └──────────────────────┘
+0x1000_0030 ┌──────────────────────┐
+            │   IRQ-Status (16 B)    │
+0x1000_003F └──────────────────────┘</pre>
+
+<h3>4.2 UART-Register (Basis <code>0x1000_0000</code>)</h3>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Bits</th><th>Beschreibung</th></tr>
+  <tr><td><code>+0x0</code></td><td>DATA</td><td>R/W</td><td>[7:0]</td><td>W: TX-Byte; R: RX-Byte (löscht rx_valid)</td></tr>
+  <tr><td><code>+0x4</code></td><td>STATUS</td><td>R</td><td>[0]=rx_valid, [1]=tx_busy</td><td></td></tr>
+  <tr><td><code>+0x8</code></td><td>DIV</td><td>R/W</td><td>[31:0]</td><td>Takte pro Bit</td></tr>
+</table>
+
+<h3>4.3 GPIO-Register (Basis <code>0x1000_0010</code>)</h3>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Bits</th><th>Beschreibung</th></tr>
+  <tr><td><code>+0x0</code></td><td>OUT</td><td>R/W</td><td>[31:0]</td><td>Ausgangs-Pins</td></tr>
+  <tr><td><code>+0x4</code></td><td>IN</td><td>R</td><td>[31:0]</td><td>Eingangs-Pins</td></tr>
+</table>
+
+<h3>4.4 Timer/PWM-Register (Basis <code>0x1000_0020</code>)</h3>
+<table>
+  <tr><th>Offset</th><th>Name</th><th>R/W</th><th>Bits</th><th>Beschreibung</th></tr>
+  <tr><td><code>+0x0</code></td><td>CTRL</td><td>R/W</td><td>[0]=enable, [1]=irq_en</td><td></td></tr>
+  <tr><td><code>+0x4</code></td><td>PERIOD</td><td>R/W</td><td>[31:0]</td><td>Periode in Takten (Default <code>0x0000FFFF</code>)</td></tr>
+  <tr><td><code>+0x8</code></td><td>DUTY</td><td>R/W</td><td>[31:0]</td><td>PWM-High-Zeit (Default <code>0x00008000</code>)</td></tr>
+  <tr><td><code>+0xC</code></td><td>COUNT</td><td>R/W</td><td>[31:0]</td><td>R: Zähler; W: IRQ quittieren + Reset</td></tr>
+</table>
+
+<h3>4.5 IRQ-Status (Basis <code>0x1000_0030</code>)</h3>
+<table>
+  <tr><th>Offset</th><th>Bit</th><th>Beschreibung</th></tr>
+  <tr><td><code>+0x0</code></td><td>[0]</td><td>Timer-IRQ pending</td></tr>
+</table>
+
+<h2>5. CP0-Register (CPU-intern)</h2>
+<table>
+  <tr><th>Index</th><th>Name</th><th>Bits</th><th>Beschreibung</th></tr>
+  <tr><td>12</td><td>Status</td><td>[0]=IE, [1]=EXL</td><td>Interrupt Enable / Exception Level</td></tr>
+  <tr><td>13</td><td>Cause</td><td>[8]=IP0</td><td>Interrupt Pending</td></tr>
+  <tr><td>14</td><td>EPC</td><td>[31:0]</td><td>Exception-PC</td></tr>
+</table>
+<p>Zugriff: <code>mfc0 rt, $rd</code> / <code>mtc0 rt, $rd</code> / <code>eret</code>.</p>
+
+<h2>6. Interrupt-Verhalten</h2>
+<table>
+  <tr><th>Parameter</th><th>Wert</th></tr>
+  <tr><td>IRQ-Eingang</td><td><code>irq</code> (level-aktiv), Quelle: Timer</td></tr>
+  <tr><td>Annahme-Bedingung</td><td><code>irq AND IE AND NOT EXL</code></td></tr>
+  <tr><td>IRQ-Vektor</td><td><code>0x00000080</code></td></tr>
+  <tr><td>Reset-Vektor</td><td><code>0x00000000</code></td></tr>
+  <tr><td>EPC bei Annahme</td><td>PC der unterbrochenen Instruktion</td></tr>
+  <tr><td>Rückkehr</td><td><code>eret</code> → PC = EPC, EXL = 0</td></tr>
+  <tr><td>IP0-Quittierung</td><td>mtc0 auf Cause oder Timer-COUNT (<code>0x1000002C</code>)</td></tr>
+  <tr><td>Verschachtelung</td><td>nein (EXL sperrt weitere IRQs bis eret)</td></tr>
+</table>
+
+<h2>7. Befehlssatz (Kurzreferenz)</h2>
+<table>
+  <tr><th>Gruppe</th><th>Befehle</th></tr>
+  <tr><td>Arith./Logik</td><td><code>add addu sub subu and or xor nor slt sltu</code></td></tr>
+  <tr><td>Immediate</td><td><code>addi addiu slti sltiu andi ori xori lui</code></td></tr>
+  <tr><td>Shift</td><td><code>sll srl sra sllv srlv srav</code></td></tr>
+  <tr><td>Mult/Div</td><td><code>mult multu div divu mfhi mflo mthi mtlo</code></td></tr>
+  <tr><td>Branch</td><td><code>beq bne blez bgtz bltz bgez</code></td></tr>
+  <tr><td>Jump</td><td><code>j jal jr jalr</code></td></tr>
+  <tr><td>Load/Store</td><td><code>lw lh lhu lb lbu sw sh sb</code></td></tr>
+  <tr><td>CP0</td><td><code>mfc0 mtc0 eret</code></td></tr>
+</table>
+<p>Details und Encodings: <a href="04_formale_spezifikation.html">Formale Spezifikation</a>.</p>
+
+</main>
+<footer>GreenGemCPU — Version 1.0</footer>
+</body>
+</html>
