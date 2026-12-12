@@ -5,6 +5,42 @@ minimale CP0-Einheit für Interrupts. Entwickelt als Steuerkern für eine
 Schleifanlage (Ziel-FPGA: GateMate A1), lauffähig auch auf dem
 Digilent Arty S7-50 als Entwicklungsboard.
 
+## SoC-Übersicht
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                                 SOC                                      │
+│  ┌────────────────────────────────────────────────────────────────────┐  │
+│  │                         mips_cpu                                   │  │
+│  │  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐                               │  │
+│  │  │ IF │→│ ID │→│ EX │→│MEM │→│ WB │   Pipeline (kein Delay-Slot)    │  │
+│  │  └──┬─┘ └─┬─┘ └─┬─┘ └────┘ └───┘                               │  │
+│  │     │     │     │                                               │  │
+│  │     │     │     ├──→ CP0 (Status/Cause/EPC)                    │  │
+│  │     │     │     │    irq_take ← Timer-IRQ                    │  │
+│  │     │     │     └──→ ALU + Hazard-Unit + Forwarding           │  │
+│  │     │     │                                               │  │
+│  │  imem_addr│    dmem_addr / dmem_we / dmem_be / dmem_data  │  │
+│  │     │     └───────────────────────────────────────────────┘  │  │
+│  └─────┼─────────────────────────────────────────────────────────┘  │
+│        │                                                            │
+│  ┌─────┴──────┐    ┌────────────────────────────────────────────┐  │
+│  │ instr_mem  │    │              Datenbus / Adressdekodierung    │  │
+│  │  (BRAM,    │    │  ┌─────────┐  ┌──────┐  ┌──────┐  ┌─────┐ │  │
+│  │   synchron)│    │  │data_mem │  │ UART │  │ GPIO │  │Timer│ │  │
+│  └────────────┘    │  │ 16 KiB  │  │0x10  │  │0x10  │  │/PWM │ │  │
+│                    │  │  RAM    │  │000000│  │000010│  │0x10 │ │  │
+│                    │  └─────────┘  └──────┘  └──────┘  │000020│ │  │
+│                    │                                   └─────┘ │  │
+│                    │  0x0000_0000                    IRQ-Status   │  │
+│                    │  Reset 0x0 / IRQ 0x80         0x10000030    │  │
+│                    └────────────────────────────────────────────┘  │
+│                                                                    │
+└────────────────────────────────────────────────────────────────────┘
+         │                    │           │            │
+      uart_txd/rxd        gpio_out/in   pwm_out    clk, rst
+```
+
 ## Architektur
 
 ```
