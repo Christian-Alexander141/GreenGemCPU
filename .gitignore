@@ -6,6 +6,15 @@ work-obj*.cf
 # GHDL elaborated executables (repo root and sim/)
 /mips_cpu
 /soc
+/tb_alu
+/tb_cp0
+/tb_cpu
+/tb_dbg
+/tb_dmem
+/tb_soc
+/tb_soc_dbg
+/tb_uart
+/tb_uart2
 /top_arty_s7
 /top_gatemate_a1
 /sim/tb_alu
